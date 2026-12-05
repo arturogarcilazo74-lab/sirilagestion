@@ -111,12 +111,10 @@ export const calculateStudentMetrics = (
   const trimAvgs = rawTrimAvgs.map((base, i) =>
     base > 0 ? Math.min(10, Number((base + supportByTrimester[i]).toFixed(2))) : 0);
 
-  // Promedio académico del TRIMESTRE EN CURSO (sin mezclar trimestres).
-  // El promedio del ciclo se obtiene aparte, al cierre, con `promedioDelCiclo`.
-  const trimestreEnCurso = trimestreDeFecha(new Date().toISOString().slice(0, 10));
-  const academicAvg = rawTrimAvgs[trimestreEnCurso - 1] || 0;
+  // Promedio académico: se mantiene el criterio publicado (promedio de los
+  // trimestres evaluados) para que las familias no vean cambios.
   const activeTrims = rawTrimAvgs.filter(a => a > 0);
-  const academicCiclo = activeTrims.length > 0
+  const academicAvg = activeTrims.length > 0
     ? activeTrims.reduce((a, b) => a + b, 0) / activeTrims.length
     : 0;
 
@@ -152,7 +150,6 @@ export const calculateStudentMetrics = (
     const hoy = new Date().toISOString().slice(0, 10);
     const vence = (a.dueDate || '').slice(0, 10);
     if (vence && vence >= hoy) return false;
-    if (!enTrimestreActual(a.dueDate)) return false;
     // Asignación individual: si la actividad trae alumnos, solo cuenta para ellos.
     const ts = (a as any).targetStudents;
     if (Array.isArray(ts) && ts.length > 0) return ts.includes(student.id);
