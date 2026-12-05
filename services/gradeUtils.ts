@@ -108,6 +108,12 @@ export const calculateStudentMetrics = (
   const studentAssignments = finalAssignments.filter(a => {
     const tg = normalizeGroup(a.targetGroup);
     if (tg && tg !== 'GLOBAL' && tg !== 'TODOS' && tg !== studentGroupName) return false;
+    // Actividades planeadas (ocultas) o con fecha futura todavía no cuentan:
+    // solo entran al avance cuando se activan o llega su fecha de entrega.
+    if ((a as any).isVisibleInParentsPortal === false) return false;
+    const hoy = new Date().toISOString().slice(0, 10);
+    const vence = (a.dueDate || '').slice(0, 10);
+    if (vence && vence > hoy) return false;
     // Asignación individual: si la actividad trae alumnos, solo cuenta para ellos.
     const ts = (a as any).targetStudents;
     if (Array.isArray(ts) && ts.length > 0) return ts.includes(student.id);
