@@ -48,6 +48,31 @@ export const getTrimesterAvg = (g: any): number => {
  */
 export const MAX_SUPPORT_POINTS_PER_TRIMESTER = 1;
 
+/**
+ * Calendario escolar: cada trimestre se evalúa por separado. Solo al cerrar el
+ * ciclo se promedian los tres para la calificación final.
+ */
+export const TRIMESTRES = [
+  { inicio: '2026-08-01', fin: '2026-11-30' },
+  { inicio: '2026-12-01', fin: '2027-03-31' },
+  { inicio: '2027-04-01', fin: '2027-07-31' }
+];
+
+/** Devuelve 1, 2 o 3 según la fecha (por defecto, el trimestre en curso). */
+export const trimestreDeFecha = (fecha?: string): number => {
+  const f = (fecha || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  if (f >= TRIMESTRES[2].inicio) return 3;
+  if (f >= TRIMESTRES[1].inicio) return 2;
+  return 1;
+};
+
+/** Promedio del ciclo: se calcula solo cuando los tres trimestres tienen calificación. */
+export const promedioDelCiclo = (valorPorTrimestre: number[]): number | null => {
+  const evaluados = valorPorTrimestre.filter(v => v > 0);
+  if (evaluados.length < 3) return null;
+  return evaluados.reduce((a, b) => a + b, 0) / 3;
+};
+
 export const getSupportPoints = (student: any, trimesterIndex: number): number => {
   const raw = (student?.supportPoints || {})[String(trimesterIndex)];
   const lista = Array.isArray(raw) ? raw : [];
@@ -86,9 +111,12 @@ export const calculateStudentMetrics = (
   const trimAvgs = rawTrimAvgs.map((base, i) =>
     base > 0 ? Math.min(10, Number((base + supportByTrimester[i]).toFixed(2))) : 0);
 
-  // Promedio académico (solo calificaciones NEM > 0, sin apoyo)
+  // Promedio académico del TRIMESTRE EN CURSO (sin mezclar trimestres).
+  // El promedio del ciclo se obtiene aparte, al cierre, con `promedioDelCiclo`.
+  const trimestreEnCurso = trimestreDeFecha(new Date().toISOString().slice(0, 10));
+  const academicAvg = rawTrimAvgs[trimestreEnCurso - 1] || 0;
   const activeTrims = rawTrimAvgs.filter(a => a > 0);
-  const academicAvg = activeTrims.length > 0
+  const academicCiclo = activeTrims.length > 0
     ? activeTrims.reduce((a, b) => a + b, 0) / activeTrims.length
     : 0;
 
@@ -105,6 +133,16 @@ export const calculateStudentMetrics = (
   // porque conviven valores como "6 A", "6A" y "6a".
   const normalizeGroup = (value?: string) => (value || '').trim().toUpperCase().replace(/\s+/g, '');
   const studentGroupName = normalizeGroup(student.group);
+
+  // Cada trimestre se evalúa por separado: solo cuentan las actividades del
+  // trimestre en curso. Al cambiar el trimestre, el avance empieza de nuevo.
+  const trimestreActual = trimestreDeFecha(new Date().toISOString().slice(0, 10));
+  const enTrimestreActual = (fecha?: string) => {
+    const f = (fecha || '').slice(0, 10);
+    if (!f) return true;
+    return trimestreDeFecha(f) === trimestreActual;
+  };
+
   const studentAssignments = finalAssignments.filter(a => {
     const tg = normalizeGroup(a.targetGroup);
     if (tg && tg !== 'GLOBAL' && tg !== 'TODOS' && tg !== studentGroupName) return false;
@@ -114,6 +152,7 @@ export const calculateStudentMetrics = (
     const hoy = new Date().toISOString().slice(0, 10);
     const vence = (a.dueDate || '').slice(0, 10);
     if (vence && vence >= hoy) return false;
+    if (!enTrimestreActual(a.dueDate)) return false;
     // Asignación individual: si la actividad trae alumnos, solo cuenta para ellos.
     const ts = (a as any).targetStudents;
     if (Array.isArray(ts) && ts.length > 0) return ts.includes(student.id);
